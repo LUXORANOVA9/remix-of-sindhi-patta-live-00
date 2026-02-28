@@ -1,1 +1,4 @@
 project_id = "cqoxarkbrfximxyfrdam"
+
+[functions.game-action]
+verify_jwt = false
