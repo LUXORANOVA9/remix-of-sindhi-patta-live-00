@@ -1,151 +1,161 @@
 
-
-# Plan: Enhance Android Mobile Game Experience + Private Room Setup
+# Plan: Full-Stack Teen Patti with Room Access
 
 ## Overview
-Optimize the entire game screen for Android/mobile with smooth 60fps animations, touch-friendly controls, responsive layouts, and add a private room creation feature for friends to play locally. This covers 8 files of mobile UX improvements plus a new private room system with database support.
+Transform the current mock-based Teen Patti game into a fully functional real-time multiplayer experience. Currently the game page uses hardcoded mock players and the lobby shows static tables. This plan connects everything to the database with real-time updates so multiple players can sit at the same table, see each other's actions live, and play actual rounds.
 
----
+## What Already Exists
+- Full UI: game table, player seats, betting controls, cards, chips, lobby
+- Database tables: game_tables, game_sessions, game_players, wallets, profiles
+- Auth system with roles, profiles, wallets
+- Private room creation and join-by-code dialogs
+- 29-card game logic (deck, shuffle, deal, hand comparison)
 
-## Part 1: Mobile UX Enhancements
+## What Needs to Be Built
 
-### Step 1: Viewport and Meta Tags
-**File: `index.html`**
-- Add `viewport-fit=cover` to the existing viewport meta tag for edge-to-edge rendering
-- Add `<meta name="theme-color" content="#0d1117">` for Android status bar color matching the dark casino theme
-- Add `<meta name="mobile-web-app-capable" content="yes">` for fullscreen capability
-- Update title/description to "Sindhi Sparkle" branding
+### Phase 1: Live Lobby (Fetch Real Tables)
 
-### Step 2: Mobile CSS Utilities
-**File: `src/index.css`**
-- Add `touch-action: manipulation` on interactive elements to kill the 300ms tap delay
-- Add `-webkit-tap-highlight-color: transparent` on body
-- Add `overscroll-behavior: none` on `.game-container` class to prevent pull-to-refresh
-- Add `@media (prefers-reduced-motion: reduce)` block to disable shimmer/float/pulse animations
-- Add safe-area padding utilities: `.safe-area-bottom { padding-bottom: env(safe-area-inset-bottom, 16px); }`
-- Add `.game-container` class with `height: 100dvh; touch-action: none; user-select: none;`
-
-### Step 3: Responsive Game Page
-**File: `src/pages/Game.tsx`**
-- Import and use `useIsMobile()` hook
-- Change outer div from `min-h-screen` to the new `game-container` class on mobile
-- Lock body scroll on mount with `useEffect` (set `document.body.style.overflow = 'hidden'`, restore on unmount)
-- Top bar: reduce padding to `p-2` on mobile, shrink icon buttons
-- Timer: reposition below the top bar on mobile instead of absolute center (avoids overlap)
-- Game table container: change `pb-48` to `pb-40` on mobile for more table space
-- Add safe-area-bottom class to the betting controls wrapper area
-
-### Step 4: Responsive Game Table
-**File: `src/components/game/GameTable.tsx`**
-- Import `useIsMobile()`
-- Change `inset-8` to `inset-2 sm:inset-8` (responsive)
-- Change `rounded-[100px]` to `rounded-[50px] sm:rounded-[100px]`
-- Change `border-8` to `border-4 sm:border-8`
-- Inner border: `rounded-[40px] sm:rounded-[80px]`
-- Pot text: smaller font on mobile
-- Community cards gap: `gap-1 sm:gap-2`
-- `min-h-[500px]` to `min-h-[350px] sm:min-h-[500px]`
-
-### Step 5: Mobile Player Seats
-**File: `src/components/game/PlayerSeat.tsx`**
-- Import `useIsMobile()`
-- Create separate mobile position map that uses tighter positioning to prevent overlap on small screens:
-  - `bottom`: same
-  - `left`: `left-1 top-1/2` (instead of `left-4`)
-  - `right`: `right-1 top-1/2` (instead of `right-4`)
-  - `top`: `top-2 left-1/2`
-  - `top-left`: `top-4 left-[10%]`
-  - `top-right`: `top-4 right-[10%]`
-- Mobile: Avatar `w-8 h-8` (instead of `w-10 h-10`), name `max-w-16` (instead of `max-w-20`)
-- Mobile: Empty seat `w-16 h-20` (instead of `w-24 h-32`)
-- Reduce padding in player info cards on mobile
-
-### Step 6: Touch-Friendly Betting Controls
-**File: `src/components/game/BettingControls.tsx`**
-- Import `useIsMobile()`
-- Increase all action button heights: `size="lg"` with added `h-12 min-h-[48px]` on mobile (Material Design guideline)
-- Increase minimum button widths: `min-w-28` for Fold, `min-w-32` for Call, `min-w-36` for Raise
-- Slider: add custom class for thicker track on mobile (override to `h-3`)
-- Preset raise buttons: horizontal scroll container with `overflow-x-auto flex-nowrap` on mobile
-- Add `active:scale-95 transition-transform` on all action buttons for tactile press feedback
-- Add safe-area bottom padding to the fixed bottom container
-- Player chips display: larger font on mobile
-
-### Step 7: Responsive Playing Cards
-**File: `src/components/game/PlayingCard.tsx`**
-- Remove `whileHover` on mobile (no hover on touch devices) -- conditionally apply using `useIsMobile()`
-- Simplify spring config on mobile: `stiffness: 80` instead of `100`, remove `x: -100` initial animation
-- Keep size classes as-is (sm is already compact)
-
-### Step 8: Responsive Chip Stack
-**File: `src/components/game/ChipStack.tsx`**
-- Import `useIsMobile()`
-- On mobile: cap `numChips` to `Math.min(3, ...)` instead of 5 to reduce rendering
-- Remove edge detail divs (the 4 rotated lines) on mobile for cleaner look and better perf
-- `SingleChip`: remove `whileHover` on mobile, keep `whileTap`
-
----
-
-## Part 2: Private Room for Friends
-
-### Step 9: Database Migration
-Create a new migration to add a `room_code` column and private room support:
-- Add `room_code` column (TEXT, nullable, unique) to `game_tables` table
-- Add `is_private` column (BOOLEAN, default false) to `game_tables`
-- Add `created_by` column (UUID, nullable) to `game_tables`
-- Add RLS policy: players can INSERT into `game_tables` if authenticated (to create private rooms)
-- Add RLS policy: private tables are only visible to players who know the code or are in the session
-
-### Step 10: Create Private Room Dialog
-**New file: `src/components/lobby/CreatePrivateRoomDialog.tsx`**
-- Dialog with form fields: Room Name, Max Players (2-6), Buy-in Range, Blinds
-- Auto-generates a 6-character alphanumeric room code
-- Creates a record in `game_tables` with `is_private = true` and the generated `room_code`
-- Shows the room code prominently after creation for sharing with friends
-- Copy-to-clipboard button for the room code
-
-### Step 11: Join Private Room Dialog
-**New file: `src/components/lobby/JoinPrivateRoomDialog.tsx`**
-- Simple dialog with a 6-character code input (using `input-otp` component for nice UX)
-- Looks up the `game_tables` record by `room_code`
-- If found and not full, navigates to the game
-- Error states for invalid code, full room, or inactive room
-
-### Step 12: Update Lobby Page
 **File: `src/pages/Lobby.tsx`**
-- Add "Private Room" button next to "Create Table"
-- Add "Join Room" button with a key/lock icon
-- Wire up both dialogs
-- Filter: private tables only show if user created them or has the code
+- Replace `generateMockTables()` with a real query to `game_tables` joined with a count of current players from `game_sessions`/`game_players`
+- Subscribe to realtime changes on `game_tables` so player counts update live
+- Wire the "Create Table" button to insert into `game_tables` (similar to CreatePrivateRoomDialog but for public tables)
+- Show the user's wallet balance from AuthContext
+
+### Phase 2: Join Table Flow
+
+**New file: `src/components/lobby/JoinTableDialog.tsx`**
+- When a player clicks "Join Table", show a buy-in dialog
+- Player selects buy-in amount (between table min/max)
+- On confirm:
+  1. Create or find an active `game_session` for the table
+  2. Insert into `game_players` with chosen seat, buy-in chips
+  3. Deduct buy-in from wallet via `process_wallet_transaction`
+  4. Navigate to `/game/:tableId`
+
+**Database migration:**
+- Add RLS policy for `game_players` INSERT: authenticated users can insert their own record
+- Add RLS policy for `game_sessions` INSERT: authenticated users can create sessions for tables they have access to
+
+### Phase 3: Real-Time Game Page
+
+**File: `src/pages/Game.tsx`** (major rewrite)
+- Replace mock game state with data fetched from `game_sessions` + `game_players`
+- Subscribe to realtime changes on the `game_sessions` and `game_players` tables
+- When game state changes in DB, UI updates automatically for all players at the table
+- Show real player names/avatars from profiles
+- Player's own hand comes from their `game_players.hand` record (only visible to them via RLS)
+- Other players' hands show as face-down cards
+
+**New hook: `src/hooks/useGameSession.ts`**
+- Fetches the current game session for a table
+- Subscribes to realtime updates on `game_sessions` (pot, round, phase, current_player_index)
+- Subscribes to realtime updates on `game_players` (bets, folds, chips)
+- Returns structured game state matching the existing `GameState` interface
+- Handles player join/leave events
+
+### Phase 4: Server-Side Game Engine (Edge Function)
+
+**New edge function: `supabase/functions/game-action/index.ts`**
+- Handles all game actions server-side to prevent cheating
+- Accepts POST with: `{ action: 'deal' | 'bet' | 'call' | 'raise' | 'fold' | 'check' | 'show', sessionId, amount? }`
+- Validates:
+  - Player is authenticated and in the session
+  - It is the player's turn (`current_player_index`)
+  - Action is valid for current phase
+  - Bet amount is within range and player has enough chips
+- Executes action:
+  - **deal**: Shuffles deck, assigns 3 cards to each player's `hand` column, sets phase to `betting`
+  - **bet/call/raise**: Deducts from player chips, adds to pot, advances `current_player_index`
+  - **fold**: Sets `has_folded = true`, advances turn
+  - **check**: Advances turn (if no bet to match)
+  - **show/showdown**: Compares hands, awards pot to winner, updates wallets
+- Updates `game_sessions` and `game_players` rows (which triggers realtime for all connected clients)
+
+### Phase 5: Enable Realtime
+
+**Database migration:**
+- `ALTER PUBLICATION supabase_realtime ADD TABLE public.game_sessions;`
+- `ALTER PUBLICATION supabase_realtime ADD TABLE public.game_players;`
+- `ALTER PUBLICATION supabase_realtime ADD TABLE public.game_tables;`
+- Add RLS policies for game_players INSERT (players can join)
+- Add RLS policies for game_sessions INSERT (create session when first player joins)
+
+### Phase 6: Game Actions Integration
+
+**File: `src/pages/Game.tsx`**
+- Replace local `handleFold`, `handleCall`, `handleRaise`, `handleCheck` with calls to the `game-action` edge function
+- Each action sends a POST request; the edge function updates the DB; realtime pushes the update to all players
+- Timer auto-folds via the edge function (or a scheduled check)
+
+### Phase 7: In-Game Chat
+
+**Database migration:**
+- Create `game_chat` table: `id, session_id, user_id, message, created_at`
+- Enable realtime on `game_chat`
+- RLS: players in the session can read/write
+
+**New component: `src/components/game/GameChat.tsx`**
+- Slide-out panel triggered by the existing chat button
+- Shows messages in real-time
+- Input at bottom for sending messages
+- Shows player name + avatar with each message
 
 ---
+
+## Technical Architecture
+
+```text
++------------------+       +-------------------+       +------------------+
+|   Player A       |       |   Player B        |       |   Player C       |
+|   (Browser)      |       |   (Browser)       |       |   (Browser)      |
++--------+---------+       +--------+----------+       +--------+---------+
+         |                          |                            |
+         |  POST /game-action       |  POST /game-action         |
+         v                          v                            v
++--------+----------+------+-------+-----------+--------+-------+--------+
+|                    Edge Function: game-action                           |
+|  - Validates turn, action, amounts                                     |
+|  - Updates game_sessions, game_players                                 |
+|  - Awards pot on showdown                                              |
++--------+----------+------+-------+-----------+--------+-------+--------+
+         |                          |                            |
+         v                          v                            v
++--------+-------------------------------------------------------------+--+
+|                         Database (Realtime enabled)                       |
+|  game_sessions: phase, pot, round, current_player_index                  |
+|  game_players: hand (private), chips, bet, has_folded                    |
+|  game_chat: messages                                                     |
++--------------------------------------------------------------------------+
+         |                          |                            |
+         | Realtime subscription    | Realtime subscription      | Realtime
+         v                          v                            v
+   All browsers receive updates instantly via WebSocket
+```
 
 ## Files Summary
 
 | Action | File | Purpose |
 |--------|------|---------|
-| Modify | `index.html` | Viewport, theme-color, mobile meta tags |
-| Modify | `src/index.css` | Touch utilities, safe areas, reduced motion |
-| Modify | `src/pages/Game.tsx` | Mobile layout, scroll lock, responsive spacing |
-| Modify | `src/components/game/GameTable.tsx` | Responsive table sizing |
-| Modify | `src/components/game/PlayerSeat.tsx` | Mobile seat positions |
-| Modify | `src/components/game/BettingControls.tsx` | Touch-friendly controls |
-| Modify | `src/components/game/PlayingCard.tsx` | Mobile animation optimization |
-| Modify | `src/components/game/ChipStack.tsx` | Mobile chip rendering |
-| Modify | `src/components/ui/slider.tsx` | Thicker mobile track variant |
-| Create | Migration SQL | room_code, is_private, created_by columns |
-| Create | `src/components/lobby/CreatePrivateRoomDialog.tsx` | Private room creation UI |
-| Create | `src/components/lobby/JoinPrivateRoomDialog.tsx` | Join by code UI |
-| Modify | `src/pages/Lobby.tsx` | Private room buttons and dialogs |
+| Modify | `src/pages/Lobby.tsx` | Fetch real tables from DB, realtime player counts |
+| Create | `src/components/lobby/JoinTableDialog.tsx` | Buy-in dialog, seat selection, wallet deduction |
+| Create | `src/hooks/useGameSession.ts` | Realtime game state hook |
+| Modify | `src/pages/Game.tsx` | Replace mocks with real DB + realtime |
+| Create | `supabase/functions/game-action/index.ts` | Server-side game engine |
+| Create | `src/components/game/GameChat.tsx` | In-game chat UI |
+| Create | Migration SQL | Realtime enablement, game_chat table, RLS policies |
 
----
+## Security Considerations
+- All game actions go through the edge function (server-side) -- no client-side state manipulation
+- Hand data is protected by RLS: players can only see their own hand column
+- `game_players_public` view already exists to hide hand data from other players
+- Wallet transactions use the existing `process_wallet_transaction` function with ownership checks
+- Room codes are validated server-side via the existing `lookup_table_by_code` function
 
-## Technical Notes
-
-- `useIsMobile()` hook already exists at 768px breakpoint -- will be reused throughout
-- All mobile checks are runtime via the hook for components, CSS media queries for global styles
-- Spring animations simplified on mobile: fewer properties, lower stiffness for 60fps on mid-range Android
-- Safe area insets use `env()` with fallback values for devices without notches
-- Room codes: 6-char uppercase alphanumeric, generated client-side, uniqueness enforced by DB constraint
-- Private room RLS: authenticated users can create; visibility restricted to creator + joined players + those with the code (lookup via a database function)
-
+## Implementation Order
+1. Database migration (realtime + chat table + RLS policies)
+2. `useGameSession` hook
+3. Lobby page (real data)
+4. Join table dialog
+5. Game action edge function
+6. Game page rewrite
+7. In-game chat
